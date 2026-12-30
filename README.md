@@ -20,6 +20,28 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Feasibility check
+
+The first step in the workspace workflow. When a client request is analysed,
+the model tries to answer seven cost and time feasibility questions from the
+request itself: budget and flexibility, payment scheme, third-party costs,
+paying for extra features, deadline and its flexibility, what is essential
+for the initial launch, and whether materials (images, logos, branding) are
+ready.
+
+- If every question is definitively answered, the Feasibility tab shows an
+  overall score from 0–100 (0–20 not feasible, 21–40 low, 41–60 moderate,
+  61–80 high, 81–100 very feasible, colour-graded red to green), with cost
+  and time scores from 1–5 underneath it.
+- If any question is unclear or missing, no score is generated. The
+  unanswered questions are listed, and you can either proceed without a
+  feasibility score or generate a ready-to-copy email asking the client for
+  the missing information. Paste their reply into the workspace and update
+  the brief to re-run the check.
+
+Set `GEMINI_API_KEY` in `.env.local` for the analysis (and therefore the
+feasibility check) to run.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

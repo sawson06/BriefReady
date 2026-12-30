@@ -1,6 +1,10 @@
 // Deterministic checks run on the model's output. The model proposes; this file decides
 // what is allowed to be called "confirmed".
-import { CATEGORIES, type Category, type Item, type ModelItem } from "./types";
+import {
+  CATEGORIES, FEASIBILITY_QUESTIONS,
+  type Category, type Feasibility, type FeasibilityAnswer, type Item,
+  type ModelFeasibility, type ModelItem,
+} from "./types";
 
 const VAGUE = ["modern", "simple", "quickly", "quick", "asap", "soon", "clean", "nice", "professional",
   "user-friendly", "responsive design soon", "fast", "cheap", "affordable", "etc", "some", "a few", "basic", "good-looking", "cool"];
@@ -82,6 +86,58 @@ export function verify(raw: ModelItem[], sources: string[]): Item[] {
       reason: "", question, priority });
   }
   return items.map((i, n) => ({ ...i, id: `i${n}` }));
+}
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, Math.round(value)));
+
+/**
+ * The same rule as brief items: a feasibility question is only "answered"
+ * when the client's own words back it up. Scores survive only when every
+ * question is answered — otherwise they are dropped, not displayed.
+ */
+export function verifyFeasibility(
+  raw: ModelFeasibility | undefined,
+  sources: string[],
+): Feasibility {
+  const byId = new Map((raw?.answers ?? []).map((a) => [a.id, a]));
+
+  const answers: FeasibilityAnswer[] = FEASIBILITY_QUESTIONS.map((q) => {
+    const a = byId.get(q.id);
+    const base = { id: q.id, category: q.category, question: q.question };
+    if (!a || a.status === "missing") {
+      return { ...base, status: "missing", answer: "", quote: "",
+        reason: a?.reason || "Not stated in the request." };
+    }
+    if (!sources.some((s) => findQuote(s, a.quote))) {
+      return { ...base, status: "missing", answer: "", quote: "",
+        reason: "No matching wording was found in the request." };
+    }
+    if (a.status === "answered" && !a.answer.trim()) {
+      return { ...base, status: "unclear", answer: "", quote: a.quote,
+        reason: a.reason || "Mentioned, but not settled clearly enough to score." };
+    }
+    return { ...base, status: a.status, answer: a.answer, quote: a.quote, reason: a.reason };
+  });
+
+  if (answers.some((a) => a.status !== "answered")) {
+    return { answers, overallScore: null, costScore: null, timeScore: null, summary: "" };
+  }
+
+  const costScore = raw && raw.costScore >= 1 ? clamp(raw.costScore, 1, 5) : null;
+  const timeScore = raw && raw.timeScore >= 1 ? clamp(raw.timeScore, 1, 5) : null;
+  const derived =
+    costScore !== null && timeScore !== null ? ((costScore + timeScore) / 2 / 5) * 100 : 60;
+  const overallScore =
+    raw && raw.overallScore > 0 ? clamp(raw.overallScore, 0, 100) : clamp(derived, 0, 100);
+
+  return {
+    answers,
+    overallScore,
+    costScore: costScore ?? clamp((overallScore / 100) * 5, 1, 5),
+    timeScore: timeScore ?? clamp((overallScore / 100) * 5, 1, 5),
+    summary: raw?.summary ?? "",
+  };
 }
 
 /** On a re-run, items the user edited win over newly extracted ones on the same topic. */

@@ -1,8 +1,29 @@
+import { feasibilityBand, isComplete, unanswered } from "./feasibility";
 import { CATEGORIES, CATEGORY_LABELS, type Analysis, type Item } from "./types";
 
 const open = (items: Item[]) => items.filter((i) => i.status !== "confirmed");
 
-export function toBrief({ title, items }: Analysis) {
+function feasibilitySection({ feasibility }: Analysis): string[] {
+  if (!feasibility) return [];
+  if (!isComplete(feasibility)) {
+    const lines = unanswered(feasibility).map((a) => `- ${a.question} (${a.status})`);
+    return [
+      `## Feasibility\n- Score: Not generated — awaiting client information\n${lines.join("\n")}`,
+    ];
+  }
+  const overall = feasibility.overallScore ?? 0;
+  const lines = [
+    `- Overall feasibility: ${overall}/100 (${feasibilityBand(overall).label})`,
+    `- Cost feasibility: ${feasibility.costScore}/5`,
+    `- Time feasibility: ${feasibility.timeScore}/5`,
+    ...(feasibility.summary ? [`- ${feasibility.summary}`] : []),
+    ...feasibility.answers.map((a) => `- ${a.question} ${a.answer}`),
+  ];
+  return [`## Feasibility\n${lines.join("\n")}`];
+}
+
+export function toBrief(analysis: Analysis) {
+  const { title, items } = analysis;
   const sections = CATEGORIES.map((c) => {
     const inCat = items.filter((i) => i.category === c);
     const lines = [
@@ -12,7 +33,7 @@ export function toBrief({ title, items }: Analysis) {
     ];
     return `## ${CATEGORY_LABELS[c]}\n${lines.join("\n") || "- To be confirmed"}`;
   });
-  return `# ${title}\n\n${sections.join("\n\n")}\n`;
+  return `# ${title}\n\n${[...feasibilitySection(analysis), ...sections].join("\n\n")}\n`;
 }
 
 export function toChecklist({ items }: Analysis) {

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { FeasibilityPanel, type FeasibilityChoice } from "@/components/Feasibility";
 import { ItemRow } from "@/components/ItemRow";
 import { Output } from "@/components/Output";
 import { Source } from "@/components/Source";
@@ -8,9 +9,14 @@ import { MAX_CHARS, STATUSES, type Analysis, type Item, type Status } from "@/li
 import { merge } from "@/lib/verify";
 
 const SAMPLE = "Hi! Can you build a modern website for our bakery quickly? We want a menu page and a contact form. We'll send the photos next week.";
-const TABS = ["Review", "Brief", "Checklist", "Questions"] as const;
+const TABS = ["Feasibility", "Review", "Brief", "Checklist", "Questions"] as const;
 type Tab = (typeof TABS)[number];
-type Saved = { sources: string[]; result: Analysis; drafts: Partial<Record<Tab, string>> };
+type Saved = {
+  sources: string[];
+  result: Analysis;
+  drafts: Partial<Record<Tab, string>>;
+  feasibilityChoice?: FeasibilityChoice;
+};
 const KEY = "briefready:v1";
 
 export default function Page() {
@@ -41,9 +47,15 @@ export default function Page() {
       if (!res.ok) throw new Error(data.error);
       setSaved((prev) => ({
         sources,
-        result: { title: data.title, items: prev ? merge(prev.result.items, data.items) : data.items },
+        result: {
+          title: data.title,
+          items: prev ? merge(prev.result.items, data.items) : data.items,
+          feasibility: data.feasibility,
+        },
         drafts: {},
+        feasibilityChoice: "pending",
       }));
+      setTab("Feasibility");
       setReply("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
@@ -81,12 +93,12 @@ export default function Page() {
       {!saved ? (
         <section className="max-w-3xl">
           <h2 className="text-4xl font-bold leading-tight mb-3">Know what the client asked for, and what they didn’t.</h2>
-          <p className="text-gray-600 mb-5">Paste their message. You get a draft brief where every confirmed point quotes their words.</p>
+          <p className="text-gray-600 mb-5">Paste their message. First we check cost and time feasibility, then you get a draft brief where every confirmed point quotes their words.</p>
           <textarea aria-label="Project request" value={input} onChange={(e) => setInput(e.target.value)} maxLength={MAX_CHARS} rows={10}
             placeholder="Paste the email or chat message here" className="w-full rounded border border-[#e8e4dc] bg-white p-4 font-serif text-lg shadow-sm" />
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <button disabled={busy || !input.trim()} onClick={() => run([input.trim()])}
-              className="rounded bg-[#17232d] px-5 py-2.5 font-semibold text-white">{busy ? "Reading the request…" : "Create brief"}</button>
+              className="rounded bg-[#17232d] px-5 py-2.5 font-semibold text-white">{busy ? "Reading the request…" : "Check feasibility & create brief"}</button>
             <button onClick={() => setInput(SAMPLE)} className="underline text-gray-600">Use a sample request</button>
           </div>
         </section>
@@ -117,7 +129,16 @@ export default function Page() {
                   className={`px-4 py-3 font-semibold border-b-4 ${tab === t ? "border-[#17232d]" : "border-transparent text-gray-600"}`}>{t}</button>
               ))}
             </nav>
-            {tab === "Review" ? (
+            {tab === "Feasibility" ? (
+              <FeasibilityPanel
+                title={saved.result.title}
+                feasibility={saved.result.feasibility}
+                choice={saved.feasibilityChoice ?? "pending"}
+                onChoice={(feasibilityChoice) =>
+                  setSaved((s) => s && { ...s, feasibilityChoice })}
+                onProceed={() => setTab("Review")}
+              />
+            ) : tab === "Review" ? (
               <>
                 <div className="flex flex-wrap gap-2 p-3 border-b border-[#e8e4dc] text-sm">
                   {(["all", ...STATUSES] as const).map((s) => (
@@ -137,7 +158,7 @@ export default function Page() {
                 </ul>
               </>
             ) : (
-              <Output key={tab} label={tab} generated={generated![tab]} draft={saved.drafts[tab]}
+              <Output key={tab} label={tab} generated={generated![tab as "Brief" | "Checklist" | "Questions"]} draft={saved.drafts[tab]}
                 onDraft={(v) => setSaved((s) => s && { ...s, drafts: { ...s.drafts, [tab]: v } })} />
             )}
           </section>
